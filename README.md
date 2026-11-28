@@ -10,11 +10,27 @@ Funciona en el ordenador y en el iPhone (se puede añadir a la pantalla de inici
 
 | Pestaña | Qué hace |
 |---|---|
-| **Hoy** | Clases del día (con «Ahora» y «Siguiente»), próximos exámenes con cuenta atrás, rutinas del día y tareas de la semana |
-| **Calendario** | Vista de mes con eventos, tareas y exámenes; toca un día para ver y añadir cosas |
-| **Horario** | Horario semanal por días y lista de asignaturas con su color |
-| **Tareas** | Tareas, entregas y exámenes agrupados por fecha (atrasadas, hoy, mañana…) |
-| **Rutinas** | Hábitos con sus días, racha 🔥 y los últimos 7 días |
+| **Hoy** | Saludo, el tiempo, nivel, frase del día, exámenes con cuenta atrás, eventos, clases («Ahora», «Siguiente»), rutinas, ánimo y agua, tareas de la semana |
+| **Calendario** | Vistas de mes, semana (por horas) y agenda; eventos de uno o varios días, tareas y exámenes |
+| **Tareas** | Agrupadas por fecha, con prioridad, búsqueda, filtro por asignatura y plan de estudio automático para exámenes |
+| **Horario** | Por días o semana completa en rejilla; asignaturas con su color |
+| **Más** | Todo lo demás (abajo) |
+
+### Dentro de «Más»
+
+| Módulo | Qué hace |
+|---|---|
+| 🔁 Rutinas | Hábitos con sus días, racha 🔥, últimos 7 días y mapa de las últimas 12 semanas |
+| ⏱️ Pomodoro | Temporizador de estudio que guarda las sesiones solas, y una ruleta que te dice qué estudiar |
+| 🎓 Notas | Calificaciones con peso, media por asignatura y general, y calculadora de «¿qué necesito sacar?» |
+| 📊 Estadísticas | Horas de estudio, tareas completadas, cumplimiento de rutinas, ánimo y sueño |
+| 🗒️ Apuntes | Notas rápidas por asignatura, con buscador y fijadas |
+| 📔 Diario | Ánimo, horas de sueño, vasos de agua y unas líneas del día |
+| 💶 Gastos | Gastos e ingresos por mes, categorías y presupuesto |
+| ✅ Listas | Listas de la compra, pelis por ver… |
+| ⏳ Cuenta atrás | Días que faltan para lo que esperas |
+| 🏆 Logros | Nivel, XP y 24 logros desbloqueables |
+| ⚙️ Ajustes | Nombre, ciudad, presupuesto, tema claro/oscuro, color, exportar al calendario del móvil (.ics) y copia de seguridad |
 
 ## Cómo está hecha
 
@@ -26,7 +42,11 @@ Funciona en el ordenador y en el iPhone (se puede añadir a la pantalla de inici
 ```
 index.html             estructura de la página
 styles.css             estilos (modo claro y oscuro automáticos)
-js/app.js              toda la lógica
+js/app.js              pantallas principales, formularios y arranque
+js/mas.js              módulos de «Más»
+js/core.js             datos, estado y piezas comunes de interfaz
+js/utils.js            fechas, formatos y constantes
+js/demo.js             datos de ejemplo del modo demo
 js/config.js           URL y clave pública de Supabase
 sw.js                  service worker
 manifest.webmanifest   datos para instalarla como app

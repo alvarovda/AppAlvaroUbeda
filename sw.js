@@ -1,12 +1,16 @@
 // Service worker: guarda los archivos de la app para que abra rápido y sin conexión.
 // Los archivos propios se piden primero a internet (así ves siempre la última versión)
 // y, si no hay conexión, se usan los guardados. Los datos de Supabase nunca se cachean.
-const CACHE = 'agenda-v2';
+const CACHE = 'agenda-v3';
 const SHELL = [
   './',
   './index.html',
   './styles.css',
   './js/app.js',
+  './js/core.js',
+  './js/mas.js',
+  './js/utils.js',
+  './js/demo.js',
   './js/config.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
