@@ -11,6 +11,7 @@ Funciona en el ordenador y en el iPhone (se puede añadir a la pantalla de inici
 | Pestaña | Qué hace |
 |---|---|
 | **Hoy** | Clases del día (con «Ahora» y «Siguiente»), próximos exámenes con cuenta atrás, rutinas del día y tareas de la semana |
+| **Calendario** | Vista de mes con eventos, tareas y exámenes; toca un día para ver y añadir cosas |
 | **Horario** | Horario semanal por días y lista de asignaturas con su color |
 | **Tareas** | Tareas, entregas y exámenes agrupados por fecha (atrasadas, hoy, mañana…) |
 | **Rutinas** | Hábitos con sus días, racha 🔥 y los últimos 7 días |
