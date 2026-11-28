@@ -39,7 +39,7 @@ const ICON_CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/
 /* =========================================================
    Datos (Supabase o modo demo)
    ========================================================= */
-const TABLES = ['subjects', 'class_sessions', 'tasks', 'routines', 'routine_logs'];
+const TABLES = ['subjects', 'class_sessions', 'tasks', 'routines', 'routine_logs', 'events'];
 
 function cascadeDelete(store, table, id) {
   if (table === 'subjects') {
@@ -69,6 +69,7 @@ function memoryDb() {
   let store = null;
   try { store = JSON.parse(localStorage.getItem(KEY)); } catch { /* sin almacenamiento */ }
   if (!store) store = demoSeed();
+  store.events ||= [];
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* nada */ } };
   const defaults = {
     subjects: { color: COLORS[0], teacher: null },
@@ -76,6 +77,7 @@ function memoryDb() {
     tasks: { kind: 'tarea', done: false, done_at: null, notes: null, subject_id: null, due_date: null },
     routines: { emoji: '✅', days: [1, 2, 3, 4, 5, 6, 7], active: true },
     routine_logs: {},
+    events: { end_date: null, start_time: null, end_time: null, color: COLORS[0], notes: null },
   };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   return {
@@ -136,7 +138,16 @@ function demoSeed() {
       if (r.days.includes(wd) && !(ri === 2 && i === 4)) routine_logs.push({ id: id(), routine_id: r.id, day, created_at: now });
     });
   }
-  return { subjects: s, class_sessions, tasks, routines, routine_logs };
+  const ev = (title, date, extra = {}) => ({
+    id: id(), title, date, end_date: null, start_time: null, end_time: null, color: '#ec4899', notes: null, created_at: now, ...extra,
+  });
+  const events = [
+    ev('Cumpleaños de Marta', addDays(t, 3), { color: '#ec4899' }),
+    ev('Dentista', addDays(t, 1), { start_time: '17:30:00', end_time: '18:00:00', color: '#0ea5e9' }),
+    ev('Excursión al museo', addDays(t, 8), { end_date: addDays(t, 9), color: '#10b981' }),
+    ev('Partido de fútbol', t, { start_time: '19:00:00', color: '#f97316' }),
+  ];
+  return { subjects: s, class_sessions, tasks, routines, routine_logs, events };
 }
 
 const db = DEMO ? memoryDb() : supabaseDb();
@@ -149,8 +160,10 @@ const state = {
   tab: 'hoy',
   horarioDay: weekdayOf(new Date()),
   tareasFilter: 'pendientes',
+  calMonth: todayStr().slice(0, 8) + '01',
+  calSelected: todayStr(),
   lastLoad: 0,
-  subjects: [], class_sessions: [], tasks: [], routines: [], routine_logs: [],
+  subjects: [], class_sessions: [], tasks: [], routines: [], routine_logs: [], events: [],
 };
 
 async function loadAll() {
@@ -178,6 +191,15 @@ const sessionsFor = (wd) =>
   state.class_sessions.filter((c) => c.weekday === wd).sort((a, b) => a.start_time.localeCompare(b.start_time));
 const routinesFor = (wd) => state.routines.filter((r) => r.active && r.days.includes(wd));
 const findLog = (rid, day) => state.routine_logs.find((l) => l.routine_id === rid && l.day === day);
+const eventsOn = (day) =>
+  state.events
+    .filter((e) => e.date <= day && (e.end_date || e.date) >= day)
+    .sort((a, b) => (a.start_time || '').localeCompare(b.start_time || '') || a.title.localeCompare(b.title, 'es'));
+const KIND_ORDER = { examen: 0, entrega: 1, tarea: 2, otro: 3 };
+const tasksOn = (day) =>
+  state.tasks
+    .filter((t) => t.due_date === day)
+    .sort((a, b) => Number(a.done) - Number(b.done) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 const byDue = (a, b) =>
   (a.due_date || '9999').localeCompare(b.due_date || '9999') || (a.created_at || '').localeCompare(b.created_at || '');
 
@@ -234,6 +256,31 @@ function classRow(c, { badge = '', past = false } = {}) {
   </li>`;
 }
 
+function eventTime(e, day) {
+  const multi = e.end_date && e.end_date !== e.date;
+  if (multi) {
+    const n = diffDays(e.date, day) + 1;
+    const total = diffDays(e.date, e.end_date) + 1;
+    return `Día ${n}/${total}`;
+  }
+  if (!e.start_time) return 'Todo el día';
+  return e.end_time ? `${hm(e.start_time)}–${hm(e.end_time)}` : hm(e.start_time);
+}
+
+function eventRow(e, day) {
+  const multi = e.end_date && e.end_date !== e.date;
+  const range = multi ? `${fmtShort(e.date)} → ${fmtShort(e.end_date)}` : '';
+  const sub = [range, e.notes].filter(Boolean).map(esc).join(' · ');
+  return `<li class="row" data-action="edit-event" data-id="${esc(e.id)}">
+    <div class="time"><b style="font-size:13px">${esc(eventTime(e, day))}</b></div>
+    <div class="bar" style="--c:${safeColor(e.color)}"></div>
+    <div class="row-main">
+      <div class="row-title">${esc(e.title)}</div>
+      ${sub ? `<div class="row-sub">${sub}</div>` : ''}
+    </div>
+  </li>`;
+}
+
 const section = (title, inner, meta = '') =>
   `<section class="section"><div class="section-head"><h2>${esc(title)}</h2>${meta}</div>${inner}</section>`;
 const list = (rows) => `<ul class="list">${rows.join('')}</ul>`;
@@ -258,7 +305,8 @@ function viewHoy() {
     .sort(byDue)
     .slice(0, 4);
 
-  const nothingYet = !state.subjects.length && !state.tasks.length && !state.routines.length;
+  const todayEvents = eventsOn(today);
+  const nothingYet = !state.subjects.length && !state.tasks.length && !state.routines.length && !state.events.length;
   if (nothingYet) {
     return `${demoBanner()}<div class="hero"><div class="hero-date">${esc(cap(fmtLong(today)))}</div></div>
     <section class="section"><div class="card welcome">
@@ -275,6 +323,7 @@ function viewHoy() {
 
   const bits = [];
   bits.push(classes.length ? plural(classes.length, 'clase', 'clases') : 'Sin clases');
+  if (todayEvents.length) bits.push(plural(todayEvents.length, 'evento', 'eventos'));
   const pendingToday = pending.filter((t) => t.due_date <= today).length;
   if (pendingToday) bits.push(plural(pendingToday, 'tarea para hoy', 'tareas para hoy'));
   if (routines.length) bits.push(`${doneRoutines}/${routines.length} rutinas`);
@@ -296,6 +345,8 @@ function viewHoy() {
       </button>`;
     }).join('')}</div>`);
   }
+
+  if (todayEvents.length) html += section('Eventos de hoy', list(todayEvents.map((e) => eventRow(e, today))));
 
   const nextIdx = classes.findIndex((c) => hm(c.start_time) > now);
   html += section('Clases de hoy', classes.length
@@ -440,10 +491,70 @@ function viewRutinas() {
   return html;
 }
 
+function calChip(label, color, cls = '') {
+  return `<span class="cal-chip ${cls}" style="--c:${safeColor(color)}">${esc(label)}</span>`;
+}
+
+function viewCalendario() {
+  const today = todayStr();
+  const month = state.calMonth;
+  const first = parseDate(month);
+  const nextMonth = dateStr(new Date(first.getFullYear(), first.getMonth() + 1, 1));
+  const start = addDays(month, -(weekdayOf(first) - 1));
+  const sel = state.calSelected;
+
+  const cells = [];
+  for (let d = start; d < nextMonth || cells.length % 7 !== 0; d = addDays(d, 1)) {
+    const evs = eventsOn(d);
+    const tks = tasksOn(d);
+    const chips = [
+      ...evs.map((e) => calChip(e.title, e.color, 'ev')),
+      ...tks.map((t) => calChip(t.title, t.kind === 'examen' ? '#ef4444' : subj(t.subject_id)?.color || '#64748b',
+        `tk ${t.kind === 'examen' ? 'exam' : ''} ${t.done ? 'done' : ''}`)),
+    ];
+    const MAX = 2;
+    const shown = chips.slice(0, MAX).join('') + (chips.length > MAX ? `<span class="cal-more">+${chips.length - MAX}</span>` : '');
+    const cls = ['cal-cell', d.slice(0, 8) !== month.slice(0, 8) ? 'out' : '', d === today ? 'today' : '', d === sel ? 'sel' : ''].join(' ');
+    const label = `${fmtLong(d)}${chips.length ? `, ${plural(chips.length, 'cosa', 'cosas')}` : ''}`;
+    cells.push(`<button class="${cls}" data-action="cal-select" data-day="${d}" aria-label="${esc(label)}">
+      <span class="cal-num">${parseDate(d).getDate()}</span>${shown}</button>`);
+  }
+
+  const title = cap(first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }));
+  let html = `${demoBanner()}<div class="cal-head">
+      <h2>${esc(title)}</h2>
+      ${month.slice(0, 8) !== today.slice(0, 8) || sel !== today ? '<button class="btn secondary cal-today" data-action="cal-today">Hoy</button>' : ''}
+      <button class="icon-btn" data-action="cal-move" data-dir="-1" aria-label="Mes anterior"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="icon-btn" data-action="cal-move" data-dir="1" aria-label="Mes siguiente"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <div class="cal">
+      <div class="cal-week">${DAYS_SHORT.map((l) => `<span>${l}</span>`).join('')}</div>
+      <div class="cal-grid">${cells.join('')}</div>
+    </div>`;
+
+  // Lo que hay el día seleccionado
+  const evs = eventsOn(sel);
+  const tks = tasksOn(sel);
+  const cls = sessionsFor(weekdayOf(parseDate(sel)));
+  const rows = [...evs.map((e) => eventRow(e, sel)), ...tks.map(taskRow)];
+  const addBtn = `<button class="btn secondary block" style="margin-top:10px" data-action="add-on-day" data-day="${sel}">＋ Añadir el ${parseDate(sel).getDate()}</button>`;
+  html += section(cap(fmtLong(sel)), (rows.length ? list(rows) : empty('Nada apuntado este día.')) + addBtn,
+    sel === today ? '<span class="meta">Hoy</span>' : `<span class="meta">${esc(relDay(sel))}</span>`);
+  if (cls.length) html += section('Clases', list(cls.map((c) => classRow(c))));
+  return html;
+}
+
+function relDay(day) {
+  const d = diffDays(todayStr(), day);
+  if (d === 1) return 'Mañana';
+  if (d === -1) return 'Ayer';
+  return d > 0 ? `En ${d} días` : `Hace ${-d} días`;
+}
+
 const demoBanner = () => (DEMO ? '<div class="demo-banner">Modo demo: datos de ejemplo guardados solo en este navegador</div>' : '');
 
-const VIEWS = { hoy: viewHoy, horario: viewHorario, tareas: viewTareas, rutinas: viewRutinas };
-const TITLES = { hoy: 'Hoy', horario: 'Horario', tareas: 'Tareas', rutinas: 'Rutinas' };
+const VIEWS = { hoy: viewHoy, calendario: viewCalendario, horario: viewHorario, tareas: viewTareas, rutinas: viewRutinas };
+const TITLES = { hoy: 'Hoy', calendario: 'Calendario', horario: 'Horario', tareas: 'Tareas', rutinas: 'Rutinas' };
 
 function render() {
   $('#main').innerHTML = VIEWS[state.tab]();
@@ -497,9 +608,26 @@ function openSheet({ title, body, submitLabel = 'Guardar', onSubmit, onDelete, d
       try { await onDelete(); dlg.close(); render(); toast('Eliminado'); } catch (err) { fail(err); } finally { busy(false); }
     });
   }
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
   return form;
+}
+
+// Selector de tipo al crear algo nuevo: permite pasar de "evento" a "tarea/examen…" y al revés.
+const TYPES = { evento: 'Evento', ...KINDS };
+const typeSeg = (current) => `<div class="field"><span>Tipo</span><div class="seg seg-type">${Object.entries(TYPES).map(([k, l]) =>
+  `<label><input type="radio" name="kind" value="${k}" ${current === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>`;
+
+function wireTypeSwitch(form, dateField) {
+  form.addEventListener('change', (e) => {
+    if (e.target.name !== 'kind') return;
+    const kind = e.target.value;
+    const title = form.elements.title.value;
+    const date = form.elements[dateField].value || todayStr();
+    const isEventForm = dateField === 'date';
+    if (kind === 'evento' && !isEventForm) eventForm(null, { title, date });
+    if (kind !== 'evento' && isEventForm) taskForm(null, { title, kind, due_date: date });
+  });
 }
 
 const subjectOptions = (selected) =>
@@ -510,15 +638,15 @@ const colorPicker = (name, current) => `<div class="swatches">${COLORS.map((c) =
 
 const nextColor = () => COLORS.find((c) => !state.subjects.some((s) => s.color === c)) || COLORS[state.subjects.length % COLORS.length];
 
-function taskForm(t = null) {
-  const v = t || { kind: 'tarea', due_date: todayStr() };
-  openSheet({
-    title: t ? 'Editar tarea' : 'Nueva tarea',
+function taskForm(t = null, preset = {}) {
+  const v = t || { kind: 'tarea', due_date: todayStr(), ...preset };
+  const form = openSheet({
+    title: t ? 'Editar tarea' : 'Nuevo',
     body: `
+      ${t ? `<div class="field"><span>Tipo</span><div class="seg">${Object.entries(KINDS).map(([k, l]) =>
+        `<label><input type="radio" name="kind" value="${k}" ${v.kind === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>` : typeSeg(v.kind)}
       <label class="field"><span>Título</span>
         <input name="title" required maxlength="200" value="${esc(v.title)}" placeholder="Ej: Ejercicios tema 3" autocomplete="off" data-msg="Escribe un título."></label>
-      <div class="field"><span>Tipo</span><div class="seg">${Object.entries(KINDS).map(([k, l]) =>
-        `<label><input type="radio" name="kind" value="${k}" ${v.kind === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
       <label class="field"><span>Asignatura</span>
         <select name="subject_id"><option value="">Ninguna</option>${subjectOptions(v.subject_id)}</select></label>
       <label class="field"><span>Fecha límite</span>
@@ -535,10 +663,60 @@ function taskForm(t = null) {
         due_date: fd.get('due_date') || null,
         notes: fd.get('notes').trim() || null,
       });
-      toast(t ? 'Guardado' : 'Tarea añadida');
+      toast(t ? 'Guardado' : 'Añadido');
     },
     onDelete: t ? () => destroy('tasks', t.id) : null,
   });
+  if (!t) wireTypeSwitch(form, 'due_date');
+}
+
+function eventForm(ev = null, preset = {}) {
+  const v = ev || { date: todayStr(), color: COLORS[0], ...preset };
+  const allDay = !v.start_time;
+  const form = openSheet({
+    title: ev ? 'Editar evento' : 'Nuevo',
+    body: `
+      ${ev ? '' : typeSeg('evento')}
+      <label class="field"><span>Título</span>
+        <input name="title" required maxlength="200" value="${esc(v.title)}" placeholder="Ej: Cumpleaños de Marta, dentista…" autocomplete="off" data-msg="Escribe un título."></label>
+      <div class="two">
+        <label class="field"><span>Fecha</span><input type="date" name="date" required value="${esc(v.date)}" data-msg="Elige una fecha."></label>
+        <label class="field"><span>Hasta <small>(opcional)</small></span><input type="date" name="end_date" value="${esc(v.end_date || '')}"></label>
+      </div>
+      <label class="switch-row"><span>Todo el día</span><input type="checkbox" name="all_day" class="switch" ${allDay ? 'checked' : ''}></label>
+      <div class="two times" ${allDay ? 'hidden' : ''}>
+        <label class="field"><span>Empieza</span><input type="time" name="start_time" value="${esc(hm(v.start_time) || '10:00')}"></label>
+        <label class="field"><span>Termina <small>(opcional)</small></span><input type="time" name="end_time" value="${esc(hm(v.end_time))}"></label>
+      </div>
+      <div class="field"><span>Color</span>${colorPicker('color', safeColor(v.color))}</div>
+      <label class="field"><span>Notas</span>
+        <textarea name="notes" rows="3" maxlength="2000" placeholder="Opcional">${esc(v.notes)}</textarea></label>`,
+    onSubmit: async (fd) => {
+      const title = fd.get('title').trim();
+      if (!title) throw new Error('Escribe un título.');
+      const date = fd.get('date');
+      let endDate = fd.get('end_date') || null;
+      if (endDate && endDate < date) throw new Error('La fecha «hasta» no puede ser anterior a la de inicio.');
+      if (endDate === date) endDate = null;
+      const all = fd.get('all_day') === 'on';
+      const start = all ? null : fd.get('start_time') || null;
+      let end = all ? null : fd.get('end_time') || null;
+      if (!all && !start) throw new Error('Pon la hora de inicio o marca «Todo el día».');
+      if (end && !endDate && end <= start) throw new Error('La hora de fin tiene que ser posterior a la de inicio.');
+      if (!start) end = null;
+      await save('events', ev?.id, {
+        title, date, end_date: endDate, start_time: start, end_time: end,
+        color: fd.get('color') || COLORS[0], notes: fd.get('notes').trim() || null,
+      });
+      state.calSelected = date;
+      toast(ev ? 'Guardado' : 'Evento añadido');
+    },
+    onDelete: ev ? () => destroy('events', ev.id) : null,
+    deleteLabel: 'Eliminar evento',
+  });
+  const sw = form.elements.all_day;
+  sw.addEventListener('change', () => { $('.times', form).hidden = sw.checked; });
+  if (!ev) wireTypeSwitch(form, 'date');
 }
 
 function classForm(c = null) {
@@ -723,6 +901,11 @@ async function handleAction(el) {
     case 'add-class': return classForm();
     case 'add-subject': return subjectForm();
     case 'add-routine': return routineForm();
+    case 'edit-event': return eventForm(find('events', id));
+    case 'add-on-day': return eventForm(null, { date: el.dataset.day || state.calSelected });
+    case 'cal-select': state.calSelected = el.dataset.day; state.calMonth = el.dataset.day.slice(0, 8) + '01'; return render();
+    case 'cal-move': return moveMonth(Number(el.dataset.dir));
+    case 'cal-today': state.calSelected = todayStr(); state.calMonth = todayStr().slice(0, 8) + '01'; return render();
     case 'set-day': state.horarioDay = Number(el.dataset.day); return render();
     case 'set-filter': state.tareasFilter = el.dataset.filter; return render();
     case 'goto': return goTab(el.dataset.tab);
@@ -736,7 +919,16 @@ function goTab(tab) {
   window.scrollTo(0, 0);
 }
 
-const FAB_ACTION = { hoy: 'add-task', horario: 'add-class', tareas: 'add-task', rutinas: 'add-routine' };
+function moveMonth(dir) {
+  const m = parseDate(state.calMonth);
+  const next = new Date(m.getFullYear(), m.getMonth() + dir, 1);
+  state.calMonth = dateStr(next);
+  // Selecciona el día 1 del nuevo mes, o hoy si es el mes actual.
+  state.calSelected = todayStr().slice(0, 8) === state.calMonth.slice(0, 8) ? todayStr() : state.calMonth;
+  render();
+}
+
+const FAB_ACTION = { hoy: 'add-task', calendario: 'add-on-day', horario: 'add-class', tareas: 'add-task', rutinas: 'add-routine' };
 
 function errMsg(err) {
   const m = err?.message || String(err);
@@ -849,6 +1041,19 @@ function wireEvents() {
   $$('.tab').forEach((b) => b.addEventListener('click', () => goTab(b.dataset.tab)));
   $('#fab').addEventListener('click', () => handleAction({ dataset: { action: FAB_ACTION[state.tab] } }));
   $('#btn-settings').addEventListener('click', settingsSheet);
+
+  // Deslizar a izquierda/derecha sobre el calendario cambia de mes.
+  let touch = null;
+  $('#main').addEventListener('touchstart', (e) => {
+    touch = e.target.closest('.cal') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  $('#main').addEventListener('touchend', (e) => {
+    if (!touch) return;
+    const dx = e.changedTouches[0].clientX - touch.x;
+    const dy = e.changedTouches[0].clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 50 && Math.abs(dy) < 40) moveMonth(dx < 0 ? 1 : -1);
+  }, { passive: true });
   $('#sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
   $('#login-form').addEventListener('submit', onLoginSubmit);
   $('#login-toggle').addEventListener('click', () => { setLoginMode(!signupMode); $('#login-msg').textContent = ''; });
