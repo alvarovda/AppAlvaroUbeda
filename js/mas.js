@@ -263,6 +263,7 @@ function viewEstudio() {
   html += `<div class="pomo ${focus ? '' : 'is-break'}">
     <svg class="pomo-svg" viewBox="0 0 220 220" aria-hidden="true">
       <circle cx="110" cy="110" r="96" class="pomo-track"/>
+      <circle cx="110" cy="110" r="78" class="pomo-ticks"/>
       <circle cx="110" cy="110" r="96" class="pomo-ring" id="pomo-ring" style="stroke-dashoffset:${603.2 * (1 - left / total)}"/>
     </svg>
     <div class="pomo-center">
@@ -365,8 +366,8 @@ function viewNotas() {
   const withGrades = subs.filter((s) => subjectAverage(s.id) != null);
   const passed = withGrades.filter((s) => subjectAverage(s.id) >= 5).length;
   html += `<div class="card big-stat">
-    <div><div class="hint">Media general</div><div class="big ${gradeClass(avg)}">${avg == null ? '–' : fmtNum(avg, 2)}</div></div>
-    <div style="text-align:right"><div class="hint">Aprobadas</div><div class="big">${passed}<small>/${withGrades.length}</small></div></div>
+    <div><div class="field-title">Media general</div><div class="big ${gradeClass(avg)}">${avg == null ? '–' : `<span data-count="${avg.toFixed(2)}" data-dec="2">${fmtNum(avg, 2)}</span>`}</div></div>
+    <div style="text-align:right"><div class="field-title">Aprobadas</div><div class="big">${passed}<small>/${withGrades.length}</small></div></div>
   </div>
   <button class="btn secondary block" style="margin-top:10px" data-action="grade-calc">🧮 ¿Qué necesito sacar?</button>`;
 
@@ -812,7 +813,7 @@ function viewCuentas() {
     const weeks = d >= 14 ? `≈ ${Math.round(d / 7)} semanas` : '';
     return `<button class="countdown" data-action="edit-countdown" data-id="${esc(c.id)}">
       <span class="cd-emoji">${esc(c.emoji)}</span>
-      <span class="cd-num">${d === 0 ? '¡Hoy!' : d}</span>
+      <span class="cd-num" ${d ? `data-count="${d}"` : ''}>${d === 0 ? '¡Hoy!' : d}</span>
       <span class="cd-unit">${d === 0 ? '' : d === 1 ? 'día' : 'días'}</span>
       <span class="cd-title">${esc(c.title)}</span>
       <span class="cd-date">${esc(fmtShort(c.date))}${weeks ? ` · ${weeks}` : ''}</span>
@@ -852,14 +853,36 @@ function countdownForm(c = null) {
 function levelCard(s) {
   const x = xpInfo(s);
   return `<button class="card level-card" data-action="goto" data-tab="logros">
-    <div class="level-badge">${x.level}</div>
-    <div style="flex:1;min-width:0;text-align:left">
-      <div class="row-title">Nivel ${x.level} · ${esc(levelName(x.level))}</div>
-      <div class="xp-bar"><div style="width:${x.pct}%"></div></div>
-      <div class="hint">${x.xp} XP · faltan ${x.toNext} para el nivel ${x.level + 1}</div>
+    <div class="level-ring">
+      <svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="24" class="lr-track"/><circle cx="29" cy="29" r="24" class="lr-fill" style="stroke-dashoffset:${150.8 * (1 - x.pct / 100)}"/></svg>
+      <b>${x.level}</b>
     </div>
+    <div style="flex:1;min-width:0">
+      <div class="level-title">${esc(levelName(x.level))}</div>
+      <div class="hint"><span data-count="${x.xp}">${x.xp}</span> XP · faltan ${x.toNext} para el nivel ${x.level + 1}</div>
+    </div>
+    ${ICON_CHEV}
   </button>`;
 }
+
+// Iconos de línea para los módulos (en vez de emojis).
+const ICONS = {
+  rutinas: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  estudio: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>',
+  notas: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/>',
+  estadisticas: '<path d="M3 20h18M6 16v-5M11 16V6M16 16v-8M21 16v-3"/>',
+  apuntes: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 11h8M8 15h8M8 19h5"/>',
+  diario: '<path d="M5 4a1 1 0 0 1 1-1h13v18H6a1 1 0 0 1-1-1z"/><path d="M9 3v18M12 8h4"/>',
+  gastos: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M7 3h10"/><circle cx="16" cy="15" r="1.3"/>',
+  listas: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/>',
+  cuentas: '<path d="M6 3h12M6 21h12M7 3c0 4.5 4.5 6 5 9-.5 3-5 4.5-5 9M17 3c0 4.5-4.5 6-5 9 .5 3 5 4.5 5 9"/>',
+  logros: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 3 3.6M17 6h2.5a2.5 2.5 0 0 1-3 3.6"/>',
+  ajustes: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+};
+const ICON_COLORS = {
+  rutinas: '#2f7d5b', estudio: '#e0532f', notas: '#2b59c3', estadisticas: '#6b5ca5', apuntes: '#c98a12', diario: '#d0687f',
+  gastos: '#2f8c99', listas: '#2f7d5b', cuentas: '#8e4585', logros: '#c98a12', ajustes: '#5f6b73',
+};
 
 function viewLogros() {
   const s = stats();
@@ -891,7 +914,7 @@ function viewAjustes() {
 
   html += section('Apariencia (este dispositivo)', `<div class="card" style="display:grid;gap:14px">
     <div class="field"><span>Tema</span>${segButtons('theme', { auto: 'Automático', claro: 'Claro', oscuro: 'Oscuro' }, prefs.theme)}</div>
-    <div class="field"><span>Color principal</span><div class="swatches">${['#4f46e5', ...COLORS.slice(1)].map((c) =>
+    <div class="field"><span>Color principal</span><div class="swatches">${COLORS.map((c) =>
       `<button class="swatch-btn ${prefs.accent === c ? 'active' : ''}" style="--c:${c}" data-action="accent" data-value="${c}" aria-label="Color ${c}"></button>`).join('')}</div></div>
     <label class="switch-row"><span>🎉 Confeti al completar cosas</span><input type="checkbox" class="switch" data-action="pref" data-key="confetti" ${prefs.confetti ? 'checked' : ''}></label>
     <label class="switch-row"><span>🔔 Sonido del Pomodoro</span><input type="checkbox" class="switch" data-action="pref" data-key="sound" ${prefs.sound ? 'checked' : ''}></label>
@@ -972,21 +995,26 @@ function viewMas() {
   const j = journalOf(today);
   const next = nextCountdown();
   const avg = s.avg;
+  const studied = studyToday();
   const tiles = [
-    ['rutinas', '🔁', 'Rutinas', plural(state.routines.length, 'rutina', 'rutinas')],
-    ['estudio', '⏱️', 'Pomodoro', pomo.running ? `⏱ ${mmss(pomoLeft())}` : `${minutesText(studyToday())} hoy`],
-    ['notas', '🎓', 'Notas', avg == null ? 'Tus calificaciones' : `Media ${fmtNum(avg, 2)}`],
-    ['estadisticas', '📊', 'Estadísticas', 'Tu semana en números'],
-    ['apuntes', '🗒️', 'Apuntes', plural(state.notes.length, 'apunte', 'apuntes')],
-    ['diario', '📔', 'Diario', j?.mood ? `Hoy: ${MOODS[j.mood - 1]}` : '¿Qué tal hoy?'],
-    ['gastos', '💶', 'Gastos', `${fmtMoney(monthTotals(today.slice(0, 7)).spent)} este mes`],
-    ['listas', '✅', 'Listas', plural(state.lists.length, 'lista', 'listas')],
-    ['cuentas', '⏳', 'Cuenta atrás', next ? `${next.emoji} ${diffDays(today, next.date)} días` : 'Fechas que esperas'],
-    ['logros', '🏆', 'Logros', `${ACHIEVEMENTS.filter((a) => a[3](s)).length}/${ACHIEVEMENTS.length} conseguidos`],
-    ['ajustes', '⚙️', 'Ajustes', 'Tema, datos, cuenta'],
+    ['estudio', 'Pomodoro', pomo.running ? 'En marcha' : studied ? 'Estudiado hoy' : 'Empieza una sesión', pomo.running ? mmss(pomoLeft()) : minutesText(studied), true],
+    ['rutinas', 'Rutinas', plural(state.routines.length, 'rutina', 'rutinas')],
+    ['notas', 'Notas', avg == null ? 'Tus calificaciones' : `Media ${fmtNum(avg, 2)}`],
+    ['diario', 'Diario', j?.mood ? `Hoy: ${MOODS[j.mood - 1]}` : '¿Qué tal hoy?'],
+    ['estadisticas', 'Estadísticas', 'Tu semana en números'],
+    ['apuntes', 'Apuntes', plural(state.notes.length, 'apunte', 'apuntes')],
+    ['gastos', 'Gastos', `${fmtMoney(monthTotals(today.slice(0, 7)).spent)} este mes`],
+    ['listas', 'Listas', plural(state.lists.length, 'lista', 'listas')],
+    ['cuentas', 'Cuenta atrás', next ? `${next.emoji} ${diffDays(today, next.date)} días` : 'Fechas que esperas'],
+    ['logros', 'Logros', `${ACHIEVEMENTS.filter((a) => a[3](s)).length}/${ACHIEVEMENTS.length} conseguidos`],
+    ['ajustes', 'Ajustes', 'Tema, datos, cuenta', null, true],
   ];
-  return `${demoBanner()}${levelCard(s)}<div class="tiles">${tiles.map(([k, e, n, sub]) =>
-    `<button class="tile" data-action="goto" data-tab="${k}"><span class="tile-emoji">${e}</span><b>${esc(n)}</b><small>${esc(sub)}</small></button>`).join('')}</div>`;
+  return `${demoBanner()}${levelCard(s)}<div class="tiles">${tiles.map(([k, n, sub, big, wide]) =>
+    `<button class="tile ${wide ? 'wide' : ''}" data-action="goto" data-tab="${k}" style="--c:${ICON_COLORS[k]}">
+      <span class="tile-icon"><svg viewBox="0 0 24 24">${ICONS[k]}</svg></span>
+      <span><b>${esc(n)}</b><br><small>${esc(sub)}</small></span>
+      ${big ? `<span class="tile-big">${esc(big)}</span>` : ''}
+    </button>`).join('')}</div>`;
 }
 
 /* =========================================================
@@ -1001,11 +1029,12 @@ function hoyTop(summary = '') {
   const next = nextCountdown();
   const cd = next ? `<button class="pill-info" data-action="goto" data-tab="cuentas">${esc(next.emoji)} ${diffDays(today, next.date) === 0 ? '¡Hoy!' : `${diffDays(today, next.date)} días`}</button>` : '';
   return `<div class="hero">
-    <div class="hero-greet">${saludo}${name ? `, ${esc(name)}` : ''} 👋</div>
-    <div class="hero-date">${esc(cap(fmtLong(today)))}</div>
+    <div class="hero-kicker">${esc(fmtLong(today))}</div>
+    <div class="hero-greet">${saludo}${name ? `, <em>${esc(name)}</em>` : ''}.</div>
     ${summary ? `<div class="hero-sub">${esc(summary)}</div>` : ''}
-    <div class="hero-pills">${weatherPill()}<button class="pill-info" data-action="goto" data-tab="logros">⭐ Nivel ${x.level}</button>${cd}</div>
-    <div class="quote">${esc(quoteOfDay())}</div>
+    <div class="hero-pills">${weatherPill()}<button class="pill-info" data-action="goto" data-tab="logros">
+      <svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>Nivel ${x.level}</button>${cd}</div>
+    <blockquote class="quote">${esc(quoteOfDay())}</blockquote>
   </div>`;
 }
 

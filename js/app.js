@@ -145,7 +145,7 @@ function viewHoy() {
     html += section('Próximos exámenes', `<div class="exams">${exams.map((t) => {
       const d = diffDays(today, t.due_date);
       const s = subj(t.subject_id);
-      const count = d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : `${d} <small>días</small>`;
+      const count = d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : `<span data-count="${d}">${d}</span> <small>días</small>`;
       return `<button class="exam ${d <= 3 ? 'urgent' : ''}" style="--c:${safeColor(s?.color)}" data-action="edit-task" data-id="${esc(t.id)}">
         <div class="count">${count}</div>
         <div class="t">${esc(t.title)}</div>
@@ -154,17 +154,7 @@ function viewHoy() {
     }).join('')}</div>`);
   }
 
-  if (todayEvents.length) html += section('Eventos de hoy', list(todayEvents.map((e) => eventRow(e, today))));
-
-  const nextIdx = classes.findIndex((c) => hm(c.start_time) > now);
-  html += section('Clases de hoy', classes.length
-    ? list(classes.map((c, i) => {
-      const live = hm(c.start_time) <= now && now < hm(c.end_time);
-      const past = hm(c.end_time) <= now;
-      const badge = live ? '<span class="badge live">Ahora</span>' : i === nextIdx ? '<span class="badge next">Siguiente</span>' : '';
-      return classRow(c, { badge, past });
-    }))
-    : empty(wd >= 6 ? 'Hoy no hay clases. ¡A descansar! 😎' : 'Hoy no tienes clases en el horario.'));
+  html += section('Tu día', dayTimeline(classes, todayEvents, now, wd), classes.length ? `<span class="meta">${plural(classes.length, 'clase', 'clases')}</span>` : '');
 
   if (routines.length) {
     const pct = Math.round((doneRoutines / routines.length) * 100);
@@ -190,6 +180,52 @@ function viewHoy() {
 
   html += extra.hoyBottom();
   return html;
+}
+
+// Línea de tiempo del día: clases y eventos con hora, y una marca de "ahora".
+function dayTimeline(classes, events, now, wd) {
+  const today = todayStr();
+  const allDay = events.filter((e) => !e.start_time || (e.end_date && e.end_date !== e.date));
+  const items = [
+    ...classes.map((c) => {
+      const s = subj(c.subject_id);
+      return {
+        start: hm(c.start_time), end: hm(c.end_time), title: s?.name || 'Clase', sub: [c.room, s?.teacher].filter(Boolean).join(' · '),
+        color: s?.color, action: 'edit-class', id: c.id,
+      };
+    }),
+    ...events.filter((e) => !allDay.includes(e)).map((e) => ({
+      start: hm(e.start_time), end: e.end_time ? hm(e.end_time) : '', title: e.title, sub: e.notes || 'Evento', color: e.color, action: 'edit-event', id: e.id,
+    })),
+  ].sort((a, b) => a.start.localeCompare(b.start));
+
+  let html = '';
+  if (allDay.length) {
+    html += `<div class="allday">${allDay.map((e) => `<button class="allday-chip" style="--c:${safeColor(e.color)}" data-action="edit-event" data-id="${esc(e.id)}">${esc(e.title)} <small>${esc(eventTime(e, today))}</small></button>`).join('')}</div>`;
+  }
+  if (!items.length) {
+    return html + empty(wd >= 6 ? 'Hoy no hay clases. Día libre para lo que quieras.' : 'Nada con hora para hoy.');
+  }
+  const rows = [];
+  let nowPlaced = false;
+  const nowRow = `<li class="tl-now" aria-label="Ahora, ${now}"><time>Ahora</time><span class="tl-dot"></span><span class="tl-rule" data-t="${now}"></span></li>`;
+  items.forEach((it) => {
+    const end = it.end || it.start;
+    const live = it.start <= now && now < end;
+    const past = end <= now && !live;
+    if (!nowPlaced && !live && it.start > now) { rows.push(nowRow); nowPlaced = true; }
+    if (live) nowPlaced = true;
+    rows.push(`<li class="tl-item ${live ? 'live' : ''} ${past ? 'past' : ''}" style="--c:${safeColor(it.color)}">
+      <time>${esc(it.start)}${it.end ? `<small>${esc(it.end)}</small>` : ''}</time>
+      <span class="tl-dot"></span>
+      <div class="tl-body" data-action="${it.action}" data-id="${esc(it.id)}">
+        <b>${esc(it.title)}${live ? '<span class="badge live">Ahora</span>' : ''}</b>
+        ${it.sub ? `<span>${esc(it.sub)}</span>` : ''}
+      </div>
+    </li>`);
+  });
+  if (!nowPlaced) rows.push(nowRow);
+  return `${html}<ol class="timeline">${rows.join('')}</ol>`;
 }
 
 /* ---------- Calendario ---------- */
@@ -465,14 +501,51 @@ function render() {
     b.classList.toggle('active', on);
     b.setAttribute('aria-current', on ? 'page' : 'false');
   });
+  moveIndicator();
   $('#fab').hidden = !FAB()[state.tab];
   extra.afterRender?.();
 }
 
+// La "píldora" del dock se desliza hasta la pestaña activa.
+function moveIndicator() {
+  const tab = $('.tab.active');
+  const ind = $('.tab-indicator');
+  if (!tab || !ind) return;
+  ind.style.width = `${tab.offsetWidth - 8}px`;
+  ind.style.transform = `translateX(${tab.offsetLeft + 4}px)`;
+}
+window.addEventListener('resize', moveIndicator);
+
+// Los números marcados con data-count suben desde 0.
+function countUp(root) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('[data-count]').forEach((el) => {
+    const target = Number(el.dataset.count);
+    if (!Number.isFinite(target)) return;
+    const dec = Number(el.dataset.dec || 0);
+    const fmt = (v) => v.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / 700);
+      const eased = 1 - (1 - p) ** 3;
+      el.textContent = fmt(target * eased);
+      if (p < 1) requestAnimationFrame(step); else el.textContent = fmt(target);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
 function goTab(tab) {
+  const main = $('#main');
   state.tab = tab;
   render();
   window.scrollTo(0, 0);
+  main.classList.remove('enter');
+  void main.offsetWidth;
+  main.classList.add('enter');
+  countUp(main);
+  clearTimeout(goTab.t);
+  goTab.t = setTimeout(() => main.classList.remove('enter'), 900);
 }
 app.render = render;
 app.go = goTab;
@@ -750,9 +823,76 @@ async function toggleTask(id) {
   render();
   if (done) {
     confetti();
-    toast(t.kind === 'examen' ? '¡Examen hecho! Mucha suerte 🍀 +10 XP' : '¡Hecha! ✓ +10 XP');
+    toast(t.kind === 'examen' ? '¡Examen hecho! Mucha suerte 🍀 +10 XP' : '¡Hecha! +10 XP', () => toggleTask(id));
   }
   try { await db.update('tasks', id, { done: t.done, done_at: t.done_at }); } catch (err) { Object.assign(t, prev); render(); throw err; }
+}
+
+// Pasa una tarea al día siguiente (o a mañana si ya estaba atrasada).
+async function postponeTask(id) {
+  const t = state.tasks.find((x) => x.id === id);
+  if (!t || t.done) return;
+  const prevDue = t.due_date;
+  const today = todayStr();
+  const next = !prevDue || prevDue < today ? addDays(today, 1) : addDays(prevDue, 1);
+  t.due_date = next;
+  render();
+  toast(`Pasada al ${fmtShort(next)}`, async () => { await save('tasks', id, { due_date: prevDue }); render(); });
+  try { await db.update('tasks', id, { due_date: next }); } catch (err) { t.due_date = prevDue; render(); throw err; }
+}
+
+// Deslizar filas de tareas con el dedo (o el ratón).
+function wireSwipe() {
+  let s = null;
+  const main = $('#main');
+  main.addEventListener('pointerdown', (e) => {
+    const item = e.target.closest('.swipe-item');
+    if (!item || e.button > 0 || e.target.closest('.check')) return;
+    s = { item, row: item.querySelector('.row'), x: e.clientX, y: e.clientY, dx: 0, active: false, id: e.pointerId };
+  });
+  main.addEventListener('pointermove', (e) => {
+    if (!s || e.pointerId !== s.id) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (!s.active) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
+      if (Math.abs(dx) < 12) return;
+      s.active = true;
+      s.item.classList.add('dragging');
+      try { s.item.setPointerCapture(e.pointerId); } catch { /* nada */ }
+    }
+    const done = s.row.classList.contains('done');
+    s.dx = dx < 0 && done ? 0 : Math.max(-160, Math.min(160, dx));
+    s.row.style.transform = `translateX(${s.dx}px)`;
+    s.item.classList.toggle('dir-r', s.dx > 0);
+    s.item.classList.toggle('dir-l', s.dx < 0);
+  });
+  const end = (e) => {
+    if (!s || (e && e.pointerId !== s.id)) return;
+    const { item, row, dx, active } = s;
+    s = null;
+    if (!active) return;
+    item.classList.remove('dragging');
+    // Evita que el "clic" al soltar abra la tarea.
+    const block = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener('click', block, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', block, { capture: true }), 50);
+    const id = item.dataset.swipe;
+    if (dx > 90) {
+      row.style.transform = 'translateX(110%)';
+      navigator.vibrate?.(12);
+      setTimeout(() => toggleTask(id).catch((err) => toast(errMsg(err))), 180);
+    } else if (dx < -90) {
+      row.style.transform = 'translateX(-110%)';
+      navigator.vibrate?.(12);
+      setTimeout(() => postponeTask(id).catch((err) => toast(errMsg(err))), 180);
+    } else {
+      row.style.transform = '';
+      setTimeout(() => item.classList.remove('dir-r', 'dir-l'), 300);
+    }
+  };
+  main.addEventListener('pointerup', end);
+  main.addEventListener('pointercancel', end);
 }
 
 async function toggleRoutine(id, day = todayStr()) {
@@ -905,14 +1045,17 @@ async function startApp(user) {
   }
   $('#splash').hidden = true;
   $('#app').hidden = false;
-  render();
+  goTab(state.tab);
   extra.onStart();
+  // Recolocar la píldora del dock cuando carguen las fuentes.
+  document.fonts?.ready.then(moveIndicator);
 }
 
 /* =========================================================
    Arranque
    ========================================================= */
 function wireEvents() {
+  wireSwipe();
   $('#main').addEventListener('click', async (e) => {
     const el = e.target.closest('[data-action]');
     if (!el) return;

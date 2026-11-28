@@ -50,7 +50,7 @@ function supabaseDb() {
 }
 
 function memoryDb() {
-  const KEY = 'agenda-demo-v2';
+  const KEY = 'agenda-demo-v3';
   let store = null;
   try { store = JSON.parse(localStorage.getItem(KEY)); } catch { /* sin almacenamiento */ }
   if (!store) store = demoSeed();
@@ -185,9 +185,11 @@ export function subjectAverage(subjectId) {
    ========================================================= */
 const PREFS_KEY = 'agenda-prefs';
 export const prefs = {
-  theme: 'auto', accent: '#4f46e5', confetti: true, sound: true, focus: 25, pause: 5,
+  theme: 'auto', accent: '#e0532f', confetti: true, sound: true, focus: 25, pause: 5,
   ...(() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; } })(),
 };
+// El morado de la versión anterior pasa al nuevo bermellón.
+if (prefs.accent === '#4f46e5') prefs.accent = '#e0532f';
 export function savePrefs(patch) {
   Object.assign(prefs, patch);
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* nada */ }
@@ -236,12 +238,16 @@ export function dueLabel(t) {
 export function taskRow(t) {
   const kind = t.kind !== 'tarea' ? `<span class="kind ${esc(t.kind)}">${esc(KINDS[t.kind] || t.kind)}</span>` : '';
   const prio = t.priority && !t.done ? `<span class="prio p${t.priority}" title="${t.priority === 2 ? 'Urgente' : 'Importante'}">${t.priority === 2 ? '‼' : '!'}</span>` : '';
-  return `<li class="row task ${t.done ? 'done' : ''}">
-    <button class="check ${t.done ? 'on' : ''}" data-action="toggle-task" data-id="${esc(t.id)}"
-      aria-label="${t.done ? 'Marcar como pendiente' : 'Marcar como hecha'}"></button>
-    <div class="row-main" data-action="edit-task" data-id="${esc(t.id)}">
-      <div class="row-title">${prio}${esc(t.title)}</div>
-      <div class="row-sub">${kind}${subjTag(subj(t.subject_id))}${dueLabel(t)}</div>
+  // Se puede deslizar: a la derecha la completa, a la izquierda la pasa a mañana.
+  return `<li class="swipe-item" data-swipe="${esc(t.id)}">
+    <div class="swipe-bg" aria-hidden="true"><span class="sb-done">✓ ${t.done ? 'Pendiente' : 'Hecha'}</span><span class="sb-later">Mañana →</span></div>
+    <div class="row task ${t.done ? 'done' : ''}">
+      <button class="check ${t.done ? 'on' : ''}" data-action="toggle-task" data-id="${esc(t.id)}"
+        aria-label="${t.done ? 'Marcar como pendiente' : 'Marcar como hecha'}"></button>
+      <div class="row-main" data-action="edit-task" data-id="${esc(t.id)}">
+        <div class="row-title">${prio}${esc(t.title)}</div>
+        <div class="row-sub">${kind}${subjTag(subj(t.subject_id))}${dueLabel(t)}</div>
+      </div>
     </div>
   </li>`;
 }
@@ -250,7 +256,7 @@ export function taskRow(t) {
 export function openSheet({ title, body, submitLabel = 'Guardar', onSubmit, onDelete, deleteLabel = 'Eliminar', deleteConfirm }) {
   const dlg = $('#sheet');
   dlg.innerHTML = `<form class="sheet" novalidate>
-    <div class="sheet-head">
+    <div class="sheet-head"><div class="sheet-grip" style="grid-column:1/-1;margin:0 auto 6px" aria-hidden="true"></div>
       <button type="button" class="link" data-close>${submitLabel ? 'Cancelar' : 'Cerrar'}</button>
       <h2>${esc(title)}</h2>
       ${submitLabel ? `<button type="submit" class="link strong">${esc(submitLabel)}</button>` : '<span></span>'}
@@ -291,9 +297,42 @@ export function openSheet({ title, body, submitLabel = 'Guardar', onSubmit, onDe
       try { await onDelete(); dlg.close(); app.render(); toast('Eliminado'); } catch (err) { fail(err); } finally { busy(false); }
     });
   }
+  enableSheetDrag(dlg, $('.sheet-head', form));
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
   return form;
+}
+
+// Arrastrar la cabecera de la hoja hacia abajo la cierra.
+function enableSheetDrag(dlg, handle) {
+  let start = null;
+  let dy = 0;
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || matchMedia('(min-width: 700px)').matches) return;
+    start = e.clientY; dy = 0;
+    dlg.classList.add('dragging');
+    handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (start == null) return;
+    dy = Math.max(0, e.clientY - start);
+    dlg.style.transform = `translateY(${dy}px)`;
+  });
+  const end = () => {
+    if (start == null) return;
+    start = null;
+    dlg.classList.remove('dragging');
+    if (dy > 110) {
+      dlg.close();
+      dlg.style.transform = '';
+    } else {
+      dlg.classList.add('snap');
+      dlg.style.transform = '';
+      setTimeout(() => dlg.classList.remove('snap'), 320);
+    }
+  };
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
 }
 
 export function errMsg(err) {
@@ -309,12 +348,22 @@ export function errMsg(err) {
 }
 
 let toastTimer;
-export function toast(text) {
+// Aviso breve. Con `undo` muestra un botón «Deshacer».
+export function toast(text, undo = null) {
   const el = $('#toast');
-  el.textContent = text;
+  el.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button">Deshacer</button>' : ''}`;
+  if (undo) {
+    $('button', el).addEventListener('click', async () => {
+      el.classList.remove('show');
+      try { await undo(); } catch (err) { toast(errMsg(err)); }
+    }, { once: true });
+  }
+  el.classList.remove('show');
+  void el.offsetWidth;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), undo ? 4500 : 2200);
+  navigator.vibrate?.(8);
 }
 
 export function confetti() {

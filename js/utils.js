@@ -23,7 +23,8 @@ export const sum = (arr, f = (x) => x) => arr.reduce((a, x) => a + Number(f(x) |
 
 export const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export const DAYS_SHORT = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-export const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316', '#64748b'];
+// Paleta de "tintas": cálida y con carácter, legible con texto blanco encima.
+export const COLORS = ['#e0532f', '#2b59c3', '#2f7d5b', '#c98a12', '#8e4585', '#d0687f', '#2f8c99', '#6b5ca5', '#b0632a', '#5f6b73'];
 export const KINDS = { tarea: 'Tarea', examen: 'Examen', entrega: 'Entrega', otro: 'Otro' };
 export const PRIORITIES = ['Normal', 'Importante', 'Urgente'];
 export const EMOJIS = ['✅', '💪', '📚', '🏃', '💧', '🧘', '😴', '🍎', '🎸', '🧹', '💊', '✍️'];

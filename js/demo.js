@@ -8,10 +8,10 @@ export function demoSeed() {
   const y = new Date().getFullYear();
 
   const subjects = [
-    { id: id(), name: 'Matemáticas', color: '#6366f1', teacher: 'Ana Ruiz' },
-    { id: id(), name: 'Física', color: '#0ea5e9', teacher: 'Luis Gómez' },
-    { id: id(), name: 'Inglés', color: '#10b981', teacher: null },
-    { id: id(), name: 'Historia', color: '#f59e0b', teacher: null },
+    { id: id(), name: 'Matemáticas', color: '#2b59c3', teacher: 'Ana Ruiz' },
+    { id: id(), name: 'Física', color: '#2f8c99', teacher: 'Luis Gómez' },
+    { id: id(), name: 'Inglés', color: '#2f7d5b', teacher: null },
+    { id: id(), name: 'Historia', color: '#c98a12', teacher: null },
   ].map((x) => ({ ...x, created_at: now }));
   const S = (i) => subjects[i].id;
 
@@ -57,14 +57,14 @@ export function demoSeed() {
   }
 
   const ev = (title, date, extra = {}) => ({
-    id: id(), title, date, end_date: null, start_time: null, end_time: null, color: '#ec4899', notes: null, created_at: now, ...extra,
+    id: id(), title, date, end_date: null, start_time: null, end_time: null, color: '#d0687f', notes: null, created_at: now, ...extra,
   });
   const events = [
     ev('Cumpleaños de Marta', addDays(t, 3)),
-    ev('Dentista', addDays(t, 1), { start_time: '17:30:00', end_time: '18:00:00', color: '#0ea5e9' }),
-    ev('Excursión al museo', addDays(t, 8), { end_date: addDays(t, 9), color: '#10b981' }),
-    ev('Partido de fútbol', t, { start_time: '19:00:00', end_time: '20:30:00', color: '#f97316' }),
-    ev('Clase de guitarra', addDays(t, 2), { start_time: '18:00:00', end_time: '19:00:00', color: '#8b5cf6' }),
+    ev('Dentista', addDays(t, 1), { start_time: '17:30:00', end_time: '18:00:00', color: '#2f8c99' }),
+    ev('Excursión al museo', addDays(t, 8), { end_date: addDays(t, 9), color: '#2f7d5b' }),
+    ev('Partido de fútbol', t, { start_time: '19:00:00', end_time: '20:30:00', color: '#e0532f' }),
+    ev('Clase de guitarra', addDays(t, 2), { start_time: '18:00:00', end_time: '19:00:00', color: '#8e4585' }),
   ];
 
   const g = (si, name, grade, weight = 1, daysAgo = 10) => ({
