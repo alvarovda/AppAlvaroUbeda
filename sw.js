@@ -1,7 +1,7 @@
 // Service worker: guarda los archivos de la app para que abra rápido y sin conexión.
 // Los archivos propios se piden primero a internet (así ves siempre la última versión)
 // y, si no hay conexión, se usan los guardados. Los datos de Supabase nunca se cachean.
-const CACHE = 'agenda-v4';
+const CACHE = 'agenda-v5';
 const SHELL = [
   './',
   './index.html',
@@ -46,9 +46,10 @@ self.addEventListener('fetch', (e) => {
   }
 
   // Archivos de la propia app: primero internet, si falla la caché.
+  // (cache: 'no-cache' obliga a preguntar al servidor si hay versión nueva).
   if (url.origin === self.location.origin) {
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
           return res;
